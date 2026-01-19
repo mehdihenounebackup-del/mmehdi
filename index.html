@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>CoffeeShop Manager PRO+</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+--main:#6f4e37;--dark:#4b2e21;--bg:#f3f1ee;--card:#fff;
+}
+body{margin:0;font-family:Segoe UI,Arial;background:var(--bg);}
+header{background:var(--main);color:#fff;padding:15px;text-align:center;}
+nav{display:flex;gap:10px;justify-content:center;background:#fff;padding:10px;}
+nav button{background:var(--main);color:#fff;border:none;padding:10px 15px;border-radius:6px;cursor:pointer;}
+nav button:hover{background:var(--dark);}
+section{display:none;padding:20px;}
+section.active{display:block;}
+.card{background:var(--card);padding:15px;border-radius:10px;box-shadow:0 2px 5px rgba(0,0,0,.1);margin-bottom:15px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px;}
+input,select,button{padding:8px;margin:5px 0;width:100%;}
+.big{font-size:18px;padding:12px;}
+table{width:100%;border-collapse:collapse;}
+th,td{border-bottom:1px solid #ddd;padding:8px;text-align:left;}
+.alert{color:red;font-weight:bold;}
+.center{text-align:center;}
+.delete-btn{background:red;color:#fff;border:none;padding:3px 6px;border-radius:4px;cursor:pointer;}
+.delete-btn:hover{background:#900;}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<section id="login" class="active center">
+<h2>🔐 Connexion</h2>
+<div class="card">
+<input id="loginUser" placeholder="Utilisateur">
+<input id="loginPass" type="password" placeholder="Mot de passe">
+<button onclick="login()">Connexion</button>
+<p id="loginMsg" class="alert"></p>
+</div>
+</section>
+
+<!-- APP -->
+<div id="app" style="display:none">
+
+<header>
+<h1>☕ CoffeeShop Manager PRO+</h1>
+<p id="currentUser"></p>
+</header>
+
+<nav>
+<button onclick="show('dashboard')">📊 Dashboard</button>
+<button onclick="show('cashier')">🧾 Caisse</button>
+<button onclick="show('products')" class="manager">📦 Produits</button>
+<button onclick="show('employees')" class="manager">👥 Employés</button>
+<button onclick="show('reports')" class="manager">📈 Graphiques</button>
+<button onclick="show('history')" class="manager">📜 Historique</button>
+<button onclick="logout()">🚪 Déconnexion</button>
+</nav>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="active">
+<div class="grid">
+<div class="card" id="caCard">
+<h3>💰 CA du jour</h3>
+<h2 id="caJour">0 DA</h2>
+</div>
+<div class="card">
+<h3>🧾 Ventes</h3>
+<h2 id="nbVentes">0</h2>
+</div>
+<div class="card" id="topProductCard">
+<h3>⭐ Top produit</h3>
+<p id="topProduct">-</p>
+</div>
+<div class="card">
+<h3>⚠ Stock faible</h3>
+<ul id="lowStock"></ul>
+</div>
+</div>
+</section>
+
+<!-- CAISSE -->
+<section id="cashier">
+<div class="card">
+<select id="orderProduct"></select>
+<input id="orderQty" type="number" value="1">
+<button onclick="addToOrder()">Ajouter</button>
+<table>
+<thead><tr><th>Article</th><th>Qté</th><th>Total</th></tr></thead>
+<tbody id="orderList"></tbody>
+</table>
+<h2>Total : <span id="total">0</span> DA</h2>
+<button class="big" onclick="checkout()">Valider & Ticket</button>
+</div>
+</section>
+
+<!-- PRODUITS -->
+<section id="products">
+<div class="card">
+<input id="pName" placeholder="Produit">
+<input id="pPrice" type="number" placeholder="Prix DA">
+<input id="pStock" type="number" placeholder="Stock">
+<button onclick="addProduct()">Ajouter</button>
+</div>
+<div class="card">
+<table>
+<thead><tr><th>Produit</th><th>Prix</th><th>Stock</th><th>Supprimer</th></tr></thead>
+<tbody id="productList"></tbody>
+</table>
+</div>
+</section>
+
+<!-- EMPLOYES -->
+<section id="employees">
+<div class="card">
+<input id="eUser" placeholder="Utilisateur">
+<input id="ePass" placeholder="Mot de passe">
+<select id="eRole">
+<option value="vendeur">Vendeur</option>
+<option value="gerant">Gérant</option>
+</select>
+<button onclick="addEmployee()">Ajouter</button>
+</div>
+<div class="card">
+<table>
+<thead><tr><th>Utilisateur</th><th>Rôle</th><th>Ventes</th><th>Supprimer</th></tr></thead>
+<tbody id="employeeList"></tbody>
+</table>
+</div>
+</section>
+
+<!-- GRAPHIQUES -->
+<section id="reports">
+<div class="card"><canvas id="caChart"></canvas></div>
+<div class="card"><canvas id="productChart"></canvas></div>
+</section>
+
+<!-- HISTORIQUE -->
+<section id="history">
+<div class="card">
+<label>Filtrer par date :</label>
+<input type="date" id="filterDate">
+<button onclick="renderHistory()">Filtrer</button>
+</div>
+<div class="card">
+<table>
+<thead><tr><th>Date</th><th>Utilisateur</th><th>Total</th></tr></thead>
+<tbody id="historyList"></tbody>
+</table>
+</div>
+</section>
+
+</div>
+
+<script>
+let users = JSON.parse(localStorage.getItem("users")) || [{user:"admin",pass:"1234",role:"gerant",sales:0}];
+let products = JSON.parse(localStorage.getItem("products")) || [];
+let sales = JSON.parse(localStorage.getItem("sales")) || [];
+let order = [];
+let currentUser = null;
+let caChart = null, productChart = null;
+
+function save(){
+  localStorage.setItem("users", JSON.stringify(users));
+  localStorage.setItem("products", JSON.stringify(products));
+  localStorage.setItem("sales", JSON.stringify(sales));
+}
+function da(n){return n.toLocaleString()+" DA";}
+
+// ---- LOGIN ----
+function login(){
+  let u = users.find(x => x.user === loginUser.value && x.pass === loginPass.value);
+  if(!u){ loginMsg.innerText="Identifiants incorrects"; return; }
+
+  currentUser = u;
+  document.getElementById("login").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  document.getElementById("currentUser").innerText = currentUser.role.toUpperCase() + " : " + currentUser.user;
+
+  document.querySelectorAll(".manager").forEach(b => {
+    b.style.display = currentUser.role === "gerant" ? "inline-block" : "none";
+  });
+
+  document.getElementById("caCard").style.display = currentUser.role === "gerant" ? "block" : "none";
+  document.getElementById("topProductCard").style.display = currentUser.role === "gerant" ? "block" : "none";
+
+  render();
+}
+function logout(){location.reload();}
+function show(id){
+  document.querySelectorAll("#app section").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+// ---- Employés ----
+function addEmployee(){
+  if(!eUser.value || !ePass.value) return alert("Remplir tous les champs");
+  users.push({user:eUser.value, pass:ePass.value, role:eRole.value, sales:0});
+  save(); renderEmployees();
+}
+function deleteEmployee(index){
+  if(confirm("Supprimer cet employé ?")) {
+    users.splice(index,1); save(); renderEmployees();
+  }
+}
+function renderEmployees(){
+  employeeList.innerHTML = "";
+  users.forEach((u,i)=>{
+    employeeList.innerHTML += `<tr>
+      <td>${u.user}</td>
+      <td>${u.role}</td>
+      <td>${da(u.sales)}</td>
+      <td><button class="delete-btn" onclick="deleteEmployee(${i})">X</button></td>
+    </tr>`;
+  });
+}
+
+// ---- Produits ----
+function addProduct(){
+  if(!pName.value || !pPrice.value || !pStock.value) return alert("Remplir tous les champs");
+  products.push({name:pName.value, price:+pPrice.value, stock:+pStock.value, sold:0});
+  save(); render();
+}
+function deleteProduct(index){
+  if(confirm("Supprimer ce produit ?")) {
+    products.splice(index,1); save(); render();
+  }
+}
+
+// ---- Commande ----
+function addToOrder(){
+  if(products.length === 0) return alert("Aucun produit disponible");
+  let i = orderProduct.value, q = +orderQty.value;
+  if(products[i].stock < q) return alert("Stock insuffisant");
+  order.push({...products[i], qty: q});
+  renderOrder();
+}
+function renderOrder(){
+  orderList.innerHTML = ""; let t = 0;
+  order.forEach(o=>{
+    let s = o.price*o.qty; t+=s;
+    orderList.innerHTML += `<tr><td>${o.name}</td><td>${o.qty}</td><td>${da(s)}</td></tr>`;
+  });
+  total.innerText = da(t);
+}
+function checkout(){
+  if(order.length===0) return alert("Aucune commande à valider");
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF(); let y=10, t=0;
+  doc.text("☕ CoffeeShop Ticket",10,y); y+=10;
+  order.forEach(o=>{
+    let s=o.price*o.qty; t+=s;
+    doc.text(`${o.name} x${o.qty} - ${da(s)}`,10,y);
+    let prod = products.find(p=>p.name===o.name);
+    prod.stock -= o.qty;
+    prod.sold += o.qty;
+    y+=8;
+  });
+  doc.text("TOTAL : "+da(t),10,y+10);
+  doc.save("ticket.pdf");
+  currentUser.sales+=t;
+  sales.push({date:new Date().toLocaleDateString(), total:t, user:currentUser.user});
+  order=[]; save(); render();
+}
+
+// ---- Affichage ----
+function render(){
+  productList.innerHTML=""; orderProduct.innerHTML=""; lowStock.innerHTML="";
+  products.forEach((p,i)=>{
+    productList.innerHTML+=`<tr>
+      <td>${p.name}</td>
+      <td>${da(p.price)}</td>
+      <td>${p.stock}</td>
+      <td><button class="delete-btn" onclick="deleteProduct(${i})">X</button></td>
+    </tr>`;
+    orderProduct.innerHTML+=`<option value="${i}">${p.name}</option>`;
+    if(p.stock<=3) lowStock.innerHTML+=`<li class="alert">${p.name}</li>`;
+  });
+  renderDashboard(); renderEmployees(); renderCharts(); renderHistory();
+}
+function renderDashboard(){
+  let today=new Date().toLocaleDateString();
+  let ca=0,v=0;
+  sales.forEach(s=>{if(s.date===today){ca+=s.total;v++;}});
+  nbVentes.innerText=v;
+  if(currentUser.role==="gerant"){
+    caJour.innerText=da(ca);
+    let top=products.sort((a,b)=>b.sold-a.sold)[0];
+    topProduct.innerText=top?top.name:"-";
+  }
+}
+function renderCharts(){
+  if(caChart) caChart.destroy();
+  if(productChart) productChart.destroy();
+  let days={},prod={};
+  sales.forEach(s=>days[s.date]=(days[s.date]||0)+s.total);
+  products.forEach(p=>prod[p.name]=p.sold);
+  caChart=new Chart(document.getElementById("caChart"),{
+    type:"line",
+    data:{labels:Object.keys(days), datasets:[{label:"CA DA", data:Object.values(days), borderColor:"#6f4e37"}]}
+  });
+  productChart=new Chart(document.getElementById("productChart"),{
+    type:"bar",
+    data:{labels:Object.keys(prod), datasets:[{label:"Ventes", data:Object.values(prod), backgroundColor:"#6f4e37"}]}
+  });
+}
+
+// ---- Historique ----
+function renderHistory(){
+  if(currentUser.role!=="gerant") return;
+  let filter=document.getElementById("filterDate").value;
+  historyList.innerHTML="";
+  let filtered = filter ? sales.filter(s=>s.date===filter) : sales;
+  filtered.forEach(s=>{
+    historyList.innerHTML+=`<tr>
+      <td>${s.date}</td>
+      <td>${s.user}</td>
+      <td>${da(s.total)}</td>
+    </tr>`;
+  });
+}
+</script>
+
+</body>
+</html>
